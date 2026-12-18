@@ -91,8 +91,4 @@ jobs:
           fi
           gh issue create -R "$GITHUB_REPOSITORY" \
             --title "auto-sync FAILED: upstream core ${TARGET_TAG#v} does not build" \
-            --body "The auto-sync workflow could not compile the GTK desktop against upstream core ${TARGET_TAG#v} (core API drift). No tag was created, so nothing was published.
-
-See: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-
-Fix: update crates/movo-desktop for the new core API (compare with v0.6 frontend call sites), commit, then tag manually."
+            --body "The auto-sync workflow could not compile the GTK desktop against upstream core ${TARGET_TAG#v} (core API drift). No tag was created, so nothing was published. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. Fix: update crates/movo-desktop for the new core API (compare with v0.6 frontend call sites), commit, then tag manually."
