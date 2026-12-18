@@ -24,10 +24,6 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
       - name: Install tooling (git/curl/jq for resolve)
         run: |
           pacman -Syu --noconfirm
@@ -37,6 +33,8 @@ jobs:
         id: resolve
         env:
           UPSTREAM: sachesi/movo
+          REMOTE: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           tag="$(bash .github/scripts/resolve_version.sh)"
           echo "tag=$tag"
@@ -56,12 +54,21 @@ jobs:
         env:
           TARGET_TAG: ${{ steps.resolve.outputs.tag }}
           UPSTREAM: sachesi/movo
+          # container jobs leave no usable .git at the workspace (actions/checkout
+          # does a host-side clone), so we clone ourselves with the runner token.
+          REMOTE: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
         run: |
           set -euo pipefail
           export PATH="/usr/sbin:$PATH"
           git config --global user.name zsh-ncursed
           git config --global user.email zsh.ncursed@gmail.com
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          rm -rf "$GITHUB_WORKSPACE/.git"
+          git -C "$GITHUB_WORKSPACE" init -q -b main
+          git -C "$GITHUB_WORKSPACE" remote add origin "$REMOTE"
+          git -C "$GITHUB_WORKSPACE" fetch origin main --depth=50
+          git -C "$GITHUB_WORKSPACE" -c advice.detachedHead=false reset --hard FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
           ver="${TARGET_TAG#v}"
           git fetch "https://github.com/$UPSTREAM.git" main --depth=1
           git rm -rq crates/movo-core
@@ -71,7 +78,10 @@ jobs:
           cargo build --release -p movo
           cargo build --locked --release -p movo
           sed -i "s/^pkgver=.*/pkgver=$ver/" PKGBUILD
-          makepkg --printsrcinfo > .SRCINFO
+          # makepkg refuses to run as root, so generate .SRCINFO as a plain user.
+          useradd -m builder 2>/dev/null || true
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -c 'cd "'"$GITHUB_WORKSPACE"'" && makepkg --printsrcinfo > .SRCINFO'
           git add -A
           git commit -m "[auto] sync movo-core to upstream $ver"
           git tag "$TARGET_TAG"

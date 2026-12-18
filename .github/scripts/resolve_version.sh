@@ -4,11 +4,17 @@
 # Inputs: UPSTREAM=owner/repo that we track, REPO=this fork (for tag listing).
 set -euo pipefail
 
-upstream_last="$(curl -fsSL "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name | sed 's/^v//')"
+# authenticate the API call when a runner token is present (CI); anonymous works
+# locally until the shared rate limit is exhausted.
+auth=()
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+  auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
+fi
+upstream_last="$(curl -fsSL "${auth[@]}" "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name | sed 's/^v//')"
 [ -n "$upstream_last" ] || { echo "none"; exit 0; }
 
 # All existing fork release tags of the v<core>.gtk<n> shape, plus plain vX tags.
-tags="$(git ls-remote --tags origin 2>/dev/null | sed 's#.*refs/tags/##; s/\^{}$//' | grep -E '^v[0-9]+(\.[0-9]+)*' || true)"
+tags="$(git ls-remote --tags "${REMOTE:-origin}" 2>/dev/null | sed 's#.*refs/tags/##; s/\^{}$//' | grep -E '^v[0-9]+(\.[0-9]+)*' || true)"
 
 # Highest core version among fork tags.
 cur_core=""
