@@ -26,8 +26,10 @@ jobs:
         run: |
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed \
-            rust gtk4 libadwaita gettext glib2 gdk-pixbuf2 gobject-introspection pkgconf
+            rust gtk4 libadwaita gettext glib2 gdk-pixbuf2 gobject-introspection pkgconf \
+            github-cli
           cargo --version
+          gh --version
 
       - name: Build
         run: |
