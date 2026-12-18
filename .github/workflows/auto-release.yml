@@ -24,6 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
+      - uses: actions/checkout@v4
+
       - name: Install tooling (git/curl/jq for resolve)
         run: |
           pacman -Syu --noconfirm
