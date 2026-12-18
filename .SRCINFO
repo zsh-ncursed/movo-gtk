@@ -18,6 +18,6 @@ pkgbase = movo-gtk-bin
 	conflicts = movo
 	conflicts = movo-bin
 	source = movo-gtk-0.7.2.gtk1-x86_64.tar.zst::https://github.com/zsh-ncursed/movo-gtk/releases/download/v0.7.2.gtk1/movo-gtk-0.7.2.gtk1-x86_64.tar.zst
-	sha256sums = a379632a12b17662b215a6597bee74d1c83bf3fab898962a051dd214b3e079b3
+	sha256sums = e8e2e17bbdc373541bd168f639edb20a8eeca36bdafd7562b3ef6cb4bab2f468
 
 pkgname = movo-gtk-bin

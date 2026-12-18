@@ -20,7 +20,7 @@ provides=('movo')
 # shortcut: release asset name bakes in the x86_64 arch and the gtkN revision, as our
 # release flow always publishes rev 1 of each core version.
 source=("movo-gtk-$pkgver-x86_64.tar.zst::https://github.com/zsh-ncursed/movo-gtk/releases/download/v$pkgver/movo-gtk-$pkgver-x86_64.tar.zst")
-sha256sums=('a379632a12b17662b215a6597bee74d1c83bf3fab898962a051dd214b3e079b3')
+sha256sums=('e8e2e17bbdc373541bd168f639edb20a8eeca36bdafd7562b3ef6cb4bab2f468')
 
 package() {
   # The asset is a /usr-prefixed tarball of the built app; unpack it as-is.
