@@ -27,7 +27,7 @@ jobs:
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed \
             rust gtk4 libadwaita gettext glib2 gdk-pixbuf2 gobject-introspection pkgconf \
-            github-cli
+            github-cli git
           cargo --version
           gh --version
 
