@@ -16,20 +16,25 @@
 
 ## Версионирование
 
-Теги `v<core-version>.gtk<n>`: номер следует за версией движка upstream (например
+Теги `v<core-version>.gtkN`: номер следует за версией движка upstream (например
 `0.7.2`), суффикс `gtk<n>` — ревизия нашего форка при той же версии ядра.
 
-## Синхронизация core из upstream (вариант B)
+## Авто-синхронизация core (вариант B)
+
+`auto-release.yml` раз в 30 мин проверяет релизы upstream. Новый `movo-core` →
+заменяет `crates/movo-core`, прогоняет `cargo build --locked`, и **только если
+сборка прошла** — коммитит, тегает `v<core>.gtk1` и пушит. Дальше цепочка штатная:
+`release.yml` собирает артефакт, `aur.yml` обновляет AUR. Если API core сломал
+фронтенд — авто-тег не создаётся, вместо этого открывается issue.
+
+Вручную (например, ре-синк того же core для правок фронтенда):
 
 ```sh
 git fetch https://github.com/sachesi/movo main
 git checkout FETCH_HEAD -- crates/movo-core
-# при необходимости: обновить Cargo.lock через cargo metadata
 cargo build --locked --release -p movo
+# bump, тег v<core>.gtk<n+1>, push --tags
 ```
-
-После проверки — bump версии, тег `v<core>.gtk<n>`, `git push --tags`: release workflow
-соберёт и опубликует артефакт, aur.yml обновит AUR.
 
 ## Сборка локально
 
