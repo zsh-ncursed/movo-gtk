@@ -1,0 +1,73 @@
+name: Release
+
+# On a release tag (v<core>-gtk<n>), build the GTK4 desktop binary in a clean
+# Arch container and publish a tarball of the finished app to the GitHub release.
+# The tarball layout is a plain /usr prefix, so a -bin AUR package can unpack it.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed \
+            rust gtk4 libadwaita gettext glib2 gdk-pixbuf2 gobject-introspection pkgconf
+          cargo --version
+
+      - name: Build
+        run: |
+          cargo build --locked --release -p movo
+          test -x target/release/movo
+
+      - name: Package the app into a /usr-prefixed tarball
+        run: |
+          set -euo pipefail
+          app=io.github.sachesi.Movo
+          data=crates/movo-desktop/data
+          ver="${TAG#v}"
+          stage=stage/usr
+          install -Dm755 target/release/movo -t "$stage/bin"
+          install -Dm644 "$data/$app.desktop" -t "$stage/share/applications"
+          install -Dm644 "$data/$app.metainfo.xml" -t "$stage/share/metainfo"
+          install -Dm644 "$data/icons/hicolor/scalable/apps/$app.svg" -t "$stage/share/icons/hicolor/scalable/apps"
+          install -Dm644 "$data/icons/hicolor/symbolic/apps/$app-symbolic.svg" -t "$stage/share/icons/hicolor/symbolic/apps"
+          install -Dm644 "$data/icons/hicolor/512x512/apps/$app.png" -t "$stage/share/icons/hicolor/512x512/apps"
+          tar --sort=name --owner=0 --group=0 --numeric-owner -cJf "movo-gtk-$ver-x86_64.tar.zst" -C stage usr
+          ls -lh "movo-gtk-$ver-x86_64.tar.zst"
+          # sha256 for the AUR PKGBUILD
+          sha256sum "movo-gtk-$ver-x86_64.tar.zst"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: movo-gtk-*.tar.zst
+
+      - name: Publish release asset
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          ver="${TAG#v}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber "movo-gtk-$ver-x86_64.tar.zst"
+          else
+            gh release create "$TAG" --verify-tag --title "movo-gtk $ver" \
+              --notes "" "movo-gtk-$ver-x86_64.tar.zst"
+          fi

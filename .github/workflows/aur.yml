@@ -1,0 +1,135 @@
+name: Update AUR movo-gtk-bin
+
+# Watches this fork's releases and publishes the built tarball (built by the
+# release workflow in the same repo) to the AUR package movo-gtk-bin.
+# Both events we can rely on are here: a scheduled poll and a manual dispatch.
+# The actual release creation is done by tagging; the release workflow packages.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tag to publish, without the leading v. Empty = latest release'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      AUR_NAME: movo-gtk-bin
+      UPSTREAM: zsh-ncursed/movo-gtk
+      # ssh takes its home from root's passwd entry, not the job HOME.
+      GIT_SSH_COMMAND: ssh -i /aur-ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=/aur-ssh/known_hosts -o StrictHostKeyChecking=yes
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          pacman -Syu --noconfirm --needed git openssh jq pacman-contrib
+          useradd -m builder
+          [ -n "$AUR_SSH_KEY" ] || { echo "AUR_SSH_KEY is not set in the repository secrets" >&2; exit 1; }
+          install -d -m 700 /aur-ssh
+          printf '%s\n' "$AUR_SSH_KEY" > /aur-ssh/key
+          chmod 600 /aur-ssh/key
+          # Fingerprint published on aur.archlinux.org.
+          echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > /aur-ssh/known_hosts
+
+      - name: Resolve the version to publish
+        id: version
+        run: |
+          set -euo pipefail
+          if [ -n "$VERSION" ]; then
+            latest="$VERSION"
+          else
+            latest="$(curl -fsSL "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name | sed 's/^v//')"
+          fi
+          # Tags are v<core>.gtk<n>; refuse anything else.
+          case "$latest" in
+            ''|*[!0-9a-zA-Z.]*) echo "Refusing to publish bad version: $latest" >&2; exit 1;;
+            *) ;;
+          esac
+          echo "latest=$latest"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ inputs.version }}
+
+      - name: Compare with the current pkgver
+        id: compare
+        run: |
+          set -euo pipefail
+          current="$(sed -n 's/^pkgver=//p' PKGBUILD)"
+          echo "current=$current"
+          if [ "$current" = "${{ steps.version.outputs.latest }}" ]; then
+            echo "Already up to date at $current"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update pkgver, fetch checksums, write .SRCINFO
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          ver="${{ steps.version.outputs.latest }}"
+          install -d -o builder build
+          cp PKGBUILD build/
+          chown -R builder build
+          # As the build user: bump pkgver, then updpkgsums downloads the release
+          # asset and writes its sha256, then make the .SRCINFO from the result.
+          su builder -c "cd build && sed -i 's/^pkgver=.*/pkgver=$ver/' PKGBUILD && updpkgsums && makepkg --printsrcinfo > .SRCINFO"
+          cp build/PKGBUILD build/.SRCINFO .
+
+      - name: Build and install-test the package
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          (source PKGBUILD && pacman -S --noconfirm --needed --asdeps "${depends[@]}")
+          # Builder builds (downloads + unpacks, no compilation), then we install-test.
+          su builder -c 'cd build && makepkg -f --noconfirm'
+          pacman -U --noconfirm build/*.pkg.tar.zst
+
+      - name: Commit the updated PKGBUILD back to the repo
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          git config --global user.name  zsh-ncursed
+          git config --global user.email zsh.ncursed@gmail.com
+          git add PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "No repo change"
+          else
+            git commit -m "Update movo-gtk-bin to ${{ steps.version.outputs.latest }}"
+            git push origin HEAD:main
+          fi
+
+      - name: Publish to the AUR
+        if: steps.compare.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          # A push to a nonexistent AUR package creates it, so a fresh clone covers first releases too.
+          if ! git clone "ssh://aur@aur.archlinux.org/$AUR_NAME.git" aur 2>/dev/null; then
+            mkdir aur
+            (cd aur && git init -b master)
+            (cd aur && git remote add origin "ssh://aur@aur.archlinux.org/$AUR_NAME.git")
+          fi
+          cp PKGBUILD .SRCINFO aur/
+          cd aur
+          git config --global --add safe.directory "$PWD"
+          git add -f PKGBUILD .SRCINFO
+          if git diff --cached --quiet; then
+            echo "The AUR already has this version"
+            exit 0
+          fi
+          git -c user.name=zsh-ncursed -c user.email=zsh.ncursed@gmail.com \
+            commit -m "Update to ${{ steps.version.outputs.latest }}"
+          git push -u origin master
