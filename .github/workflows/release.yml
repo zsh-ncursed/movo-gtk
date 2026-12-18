@@ -19,6 +19,7 @@ jobs:
     container: archlinux:base-devel
     env:
       TAG: ${{ github.ref_name }}
+      REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
 
@@ -65,11 +66,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd "$GITHUB_WORKSPACE"
+          # gh cannot infer the repo here: the container has no git checkout with
+          # a remote, so pass --repo explicitly and skip --verify-tag (the tag
+          # that triggered this run is the release tag).
           ver="${TAG#v}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" --clobber "movo-gtk-$ver-x86_64.tar.zst"
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$REPO" --clobber "movo-gtk-$ver-x86_64.tar.zst"
           else
-            gh release create "$TAG" --verify-tag --title "movo-gtk $ver" \
+            gh release create "$TAG" --repo "$REPO" --title "movo-gtk $ver" \
               --notes "" "movo-gtk-$ver-x86_64.tar.zst"
           fi
