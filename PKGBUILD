@@ -4,7 +4,7 @@
 # The binary is built from this tree by the release workflow on GitHub Actions
 # (currently: GTK4 desktop frontend = 0.6.0 lineage, movo-core = fresh from upstream).
 pkgname=movo-gtk-bin
-pkgver=0.7.2.gtk1
+pkgver=0.7.3.gtk1
 pkgrel=1
 pkgdesc='Wayland client for HDRezka, GTK4 edition (works on X11 and Wayland); prebuilt'
 arch=('x86_64')
