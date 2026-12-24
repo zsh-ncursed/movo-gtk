@@ -51,7 +51,7 @@ jobs:
           if [ -n "$VERSION" ]; then
             latest="$VERSION"
           else
-            latest="$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name | sed 's/^v//')"
+            latest="$(curl -fsSL -H "Authorization: Bearer ${{ github.token }}" "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name | sed 's/^v//')"
           fi
           # Tags are v<core>.gtk<n>; refuse anything else.
           case "$latest" in
